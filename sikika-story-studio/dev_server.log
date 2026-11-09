@@ -1,0 +1,42 @@
+
+> sikika-story-studio@0.1.0 dev
+> next dev
+
+▲ Next.js 16.3.5 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://192.168.88.247:3000
+- Environments: .env.local
+✓ Ready in 842ms
+✓ Running next.config.ts took 52ms
+
+ GET / 200 in 918ms (next.js: 617ms, application-code: 301ms)
+ GET / 200 in 130ms (next.js: 14ms, application-code: 116ms)
+ GET /api/session/current 200 in 304ms (next.js: 192ms, application-code: 112ms)
+ GET /api/session/current 200 in 24ms (next.js: 8ms, application-code: 16ms)
+ GET /api/session/current 200 in 343ms (next.js: 11ms, application-code: 331ms)
+ GET /api/session/current 200 in 344ms (next.js: 25ms, application-code: 319ms)
+ POST /api/session 201 in 356ms (next.js: 255ms, application-code: 101ms)
+ POST /api/session 201 in 72ms (next.js: 9ms, application-code: 63ms)
+ POST /api/session 201 in 121ms (next.js: 10ms, application-code: 111ms)
+ POST /api/session 201 in 124ms (next.js: 66ms, application-code: 58ms)
+ GET /api/feed 200 in 66ms (next.js: 55ms, application-code: 11ms)
+ GET / 200 in 74ms (next.js: 22ms, application-code: 52ms)
+⚠ Blocked cross-origin request to Next.js dev resource /_next/hmr from "192.168.88.247".
+Cross-origin access to Next.js dev resources is blocked by default for safety.
+
+To allow this host in development, add it to "allowedDevOrigins" in next.config.js and restart the dev server:
+
+// next.config.js
+module.exports = {
+  allowedDevOrigins: ['192.168.88.247'],
+}
+
+Read more: https://nextjs.org/docs/app/api-reference/config/next-config-js/allowedDevOrigins
+ GET / 200 in 45ms (next.js: 6ms, application-code: 39ms)
+ GET / 200 in 41ms (next.js: 5ms, application-code: 36ms)
+ GET / 200 in 43ms (next.js: 10ms, application-code: 33ms)
+ GET / 200 in 65ms (next.js: 8ms, application-code: 57ms)
+ GET /api/session/current 200 in 51ms (next.js: 38ms, application-code: 14ms)
+ GET /api/session/current 200 in 55ms (next.js: 7ms, application-code: 48ms)
+ GET / 200 in 62ms (next.js: 16ms, application-code: 46ms)
+ GET / 200 in 71ms (next.js: 15ms, application-code: 57ms)

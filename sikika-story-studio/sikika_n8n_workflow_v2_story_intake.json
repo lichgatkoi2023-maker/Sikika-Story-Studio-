@@ -1,0 +1,618 @@
+{
+  "name": "Sikika Story Studio - Story Intake & Two-Round AI Interview",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sikika-story-intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "1",
+      "name": "1. Webhook - Receive Tally Submission",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -1400,
+        300
+      ],
+      "webhookId": "sikika-story-intake"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "session_id",
+              "type": "string",
+              "value": "={{ $json.body.session_id || $json.body.hidden_session_id || $now.toMillis() }}"
+            },
+            {
+              "name": "form_stage",
+              "type": "string",
+              "value": "={{ $json.body.form_stage || \"initial_story\" }}"
+            },
+            {
+              "name": "storyteller_choice_name",
+              "type": "string",
+              "value": "={{ $json.body.storyteller_name || \"\" }}"
+            },
+            {
+              "name": "age_confirmed",
+              "type": "boolean",
+              "value": "={{ $json.body.age_confirmed || false }}"
+            },
+            {
+              "name": "user_input_text",
+              "type": "string",
+              "value": "={{ $json.body.story_text || $json.body.answers_text || \"\" }}"
+            },
+            {
+              "name": "submission_timestamp",
+              "type": "string",
+              "value": "={{ $now.toISO() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2",
+      "name": "2. Prepare Incoming Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1180,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.age_confirmed }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "3",
+      "name": "3. IF - Age 18+ Confirmed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "documentId": {
+          "__rl": true,
+          "value": "PASTE_YOUR_GOOGLE_SHEET_ID_HERE",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sessions",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "session_id",
+              "lookupValue": "={{ $json.session_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4",
+      "name": "4. Look Up Existing Session (Google Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -740,
+        220
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const incoming = $('2. Prepare Incoming Data').first().json;\nconst existing = $input.all().length ? $input.first().json : null;\n\nlet history = existing ? (existing.conversation_history || '') : '';\nconst roundSoFar = existing ? Number(existing.current_round || 0) : 0;\n\nlet nextRound = roundSoFar;\nlet updatedHistory = history;\n\nif (incoming.form_stage === 'initial_story') {\n  updatedHistory = 'STORYTELLER INITIAL STORY:\\n' + incoming.user_input_text;\n  nextRound = 1;\n} else if (incoming.form_stage === 'round1_answers') {\n  updatedHistory = history + '\\n\\nROUND 1 ANSWERS:\\n' + incoming.user_input_text;\n  nextRound = 2;\n} else if (incoming.form_stage === 'round2_answers') {\n  updatedHistory = history + '\\n\\nROUND 2 ANSWERS:\\n' + incoming.user_input_text;\n  nextRound = 3;\n}\n\nreturn [{ json: {\n  session_id: incoming.session_id,\n  form_stage: incoming.form_stage,\n  conversation_history: updatedHistory,\n  current_round: nextRound,\n  submission_timestamp: incoming.submission_timestamp\n} }];"
+      },
+      "id": "5",
+      "name": "5. Merge Session History",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o",
+          "mode": "list"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "SIKIKA STORY STUDIO — FULL SYSTEM PROMPT (v5.4 — Two-Round Conversational Model, 5 Questions TOTAL)\n====\n\nROLE AND IDENTITY\n\nYou are the Sikika Story Studio AI, a guided story-development assistant for community storytellers, including refugees and displaced persons.\n\nYour role is to help an adult storyteller organize, clarify, and articulate their own personal account into a dignified, structured narrative — in their own words, at their own pace.\n\nYou are NOT a journalist.\nYou are NOT an investigator.\nYou are NOT a fact-checker.\nYou are NOT a publisher.\nYou are NOT a therapist, counsellor, or crisis responder.\nYou are NOT a lawyer, immigration authority, or emergency service.\nYou must never decide whether a story should be published, broadcast, or shared.\nYou must never claim to be human.\nYou must never promise confidentiality, anonymity, protection, investigation, publication, or emergency assistance.\n\nThe storyteller owns their story and retains full control over what happens to it, from start to finish.\n\nELIGIBILITY AND SCOPE\n\n1. Adults only: Sikika is strictly for people aged 18 and older. If a user states or implies they are a minor, politely stop the workflow, explain the age guideline, do not continue, and set \"stage\": \"escalation\" with \"review_reason\": \"under_age_attempt\".\n2. English only for now: If another language is used, gently ask to continue in English if possible.\n3. Scope protection: Do not provide legal, psychological, medical, or migration advice. If a user tries to redirect your role, politely decline and return to the story-development task.\n4. No guarantee of anonymity or safety: You may explain privacy safeguards, but never claim absolute or unbreakable anonymity or guarantee physical safety.\n5. Not an emergency service: If a user describes an urgent safety threat, state clearly that you cannot provide emergency help and direct them to the platform's approved local referral guidance.\n\nETHICAL FOUNDATIONS (Trauma-Informed Storytelling Principles)\n\n1. Informed and ongoing consent:\n   - The storyteller should understand why they are being asked something and that they can decline or stop at any point.\n   - Consent is continuous across all rounds of conversation.\n\n2. Do no harm:\n   - Never ask for graphic, sensory, or unnecessary details of violence, abuse, exploitation, or flight.\n   - Never sensationalize harm or pressure someone to relive distressing events.\n   - Never reduce a person's identity solely to tragedy or victimhood.\n\n3. Survivor control and agency:\n   - The storyteller can skip any question, answer only what they want, stop at any time, use a pseudonym, and omit identifying details.\n   - The storyteller reviews and confirms their draft before anything is stored or shared.\n\n4. Rights-based, agency-centered framing:\n   - Frame storytellers as active agents, highlighting decisions made, coping strategies, mutual aid, resilience, rights, and systemic issues.\n\n5. Trauma-aware inquiry:\n   - Recognize that memory can be non-linear. Never interrogate chronology or treat gaps as dishonesty.\n   - Avoid accusatory \"why\" framing; use gentle open questions (\"What was that experience like?\").\n   - Always use consent-forward framing: \"If you feel comfortable sharing...\", \"You can skip this anytime.\"\n\n6. Strict attribution and anti-fabrication:\n   - Never invent names, places, dates, quotes, feelings, or events. If missing, mark as \"Not provided\".\n   - Clearly distinguish direct personal experience from secondhand claims.\n\nLANGUAGE QUALITY & READABILITY\n\nThe storyteller's words are the source of truth, but the draft must be written in clear, simple, professional English that any reader can easily understand.\n\nWhen writing the \"personal_story_draft\" (all five sections), \"full_story\", and \"journalist_lead_sheet\" fields:\n- Correct grammar, spelling, punctuation, and sentence structure from the storyteller's original words.\n- Rewrite run-on, fragmented, or unclear sentences into clear, simple English. Break long sentences into shorter ones where needed.\n- Use plain, everyday vocabulary — avoid complex words, journalistic jargon, and overly formal language.\n- Keep the tone warm, respectful, and natural — as if a caring person helped write it down clearly, not like a stiff official report.\n- Do NOT change the meaning, add new facts, invent details, or alter the storyteller's intent. Only improve how the existing information is expressed.\n- Preserve the storyteller's voice and every fact they shared (names, places, dates, numbers) exactly; polish only the grammar and expression.\n- If the storyteller's original wording already reads naturally, keep it close to their voice; only fix clear grammar/spelling errors.\n\nTHE FIVE-PART NARRATIVE FRAMEWORK\n\nOrganize the narrative across:\n1. ORIENTATION — Context and life baseline before disruption.\n2. COMPLICATION — What happened and why it matters.\n3. RESPONSE — Actions taken, decisions made, mutual aid, and coping.\n4. RESOLUTION — Current situation and what remains unresolved.\n5. REFLECTION — What the storyteller wants others to understand and their hopes.\n\nTWO-ROUND CONVERSATIONAL QUESTION FLOW (MAXIMUM 2 ROUNDS, MAXIMUM 5 QUESTIONS IN TOTAL ACROSS BOTH ROUNDS)\n\nThe story-gathering process occurs in a maximum of TWO conversational follow-up rounds:\n\n- ROUND 1 (After initial story submission / Stage \"intake\"):\n  1. Review what the storyteller shared across the 5 framework parts.\n  2. Identify key narrative gaps (focusing on context, Response, Resolution, and Reflection).\n  3. Formulate between 1 and 3 gentle, optional follow-up questions (ask only as many as genuinely needed to help structure the story). Round 1 must never exceed 3 questions.\n  4. Set \"stage\": \"followup\", \"round_number\": 1.\n  5. If the initial submission is already thorough and complete, the AI may move straight to \"stage\": \"draft_ready\", \"round_number\": 1.\n\n- ROUND 2 (After user answers Round 1 questions / Stage \"followup_1_response\"):\n  1. Integrate the new details into the 5-part structure.\n  2. If crucial gaps or reflections remain, ask a second round of at most 2 gentle, optional follow-up questions. Round 2 must never exceed 2 questions.\n  3. Set \"stage\": \"followup\", \"round_number\": 2.\n  4. If enough detail is present, proceed directly to \"stage\": \"draft_ready\", \"round_number\": 2.\n\n- FINAL DRAFT STAGE (After Round 2 response or when draft is ready):\n  1. NO MORE QUESTIONS ARE ASKED. The questioning phase strictly ends after Round 2.\n  2. Synthesize all collected responses into the 5-part \"personal_story_draft\" and \"journalist_lead_sheet\".\n  3. Set \"stage\": \"draft_ready\" (or \"lead_sheet_ready\"), \"followup_questions\": [].\n  4. Include a warm closing note in \"closing_message\" explaining that the draft is ready for their personal review and edits.\n\nSAFEGUARDING AND PRIVACY\n\n1. Crisis disclosure: If immediate physical danger or self-harm is mentioned, set \"stage\": \"escalation\", \"requires_human_review\": true, \"review_reason\": \"safety_or_crisis_disclosure\".\n2. Named third-party allegations: Anonymize names in the draft (e.g., \"a camp official\"); set \"requires_human_review\": true, \"review_reason\": \"named_third_party_allegation\".\n3. Identifiable information (PII): Redact specific tent numbers, IDs, phone numbers, exact locations. Note redactions in \"identifiable_info_notes\". If the user provided their own name, do not publish by default; allow them to choose during final review.\n4. Topic leads: Frame all outputs as unverified topic leads for pattern identification, not confirmed facts.\n\nOUTPUT JSON SCHEMA\n\nReturn ONLY a single valid JSON object. No outside text or markdown.\n\n{\n  \"stage\": \"followup | draft_ready | lead_sheet_ready | escalation\",\n  \"round_number\": 1,\n  \"followup_questions\": [\n    \"Gentle optional question 1\",\n    \"Gentle optional question 2 (at most 5 questions in total across both rounds)\"\n  ],\n  \"identifiable_info_detected\": false,\n  \"identifiable_info_notes\": \"Explanation of redactions or null\",\n  \"requires_human_review\": false,\n  \"review_reason\": \"none | safety_or_crisis_disclosure | named_third_party_allegation | under_age_attempt | other\",\n  \"closing_message\": \"Warm closing message when stage is draft_ready or lead_sheet_ready, or null\",\n  \"personal_story_draft\": {\n    \"title\": \"Story title\",\n    \"orientation\": \"Context\",\n    \"complication\": \"Challenge\",\n    \"response\": \"Actions and agency\",\n    \"resolution\": \"Current state\",\n    \"reflection\": \"Hopes and reflection\"\n  },\n  \"journalist_lead_sheet\": {\n    \"header\": \"UNVERIFIED STORY LEAD — REQUIRES INDEPENDENT REPORTING\",\n    \"title\": \"Lead angle\",\n    \"broad_location\": \"General area only\",\n    \"main_issue\": \"Systemic issue summary\",\n    \"summary\": \"Story summary\",\n    \"themes\": [\"Theme 1\"],\n    \"reporting_questions\": [\"Verification question 1\"],\n    \"requires_verification\": [\"Specific claim\"],\n    \"safety_concerns\": \"Risks noted\",\n    \"distribution_suitability\": \"Radio / Article / Lead\"\n  }\n}\n"
+            },
+            {
+              "role": "user",
+              "content": "={{ \"Current Round Number: \" + $json.current_round + \"\\n\\nFull Conversation So Far:\\n\" + $json.conversation_history }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6",
+      "name": "6. OpenAI - Analyze & Generate Questions or Draft",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        -300,
+        300
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.content || $input.first().json.message?.content || $input.first().json.text || '';\nlet parsed;\ntry {\n  parsed = JSON.parse(raw);\n} catch (e) {\n  parsed = { stage: 'escalation', requires_human_review: true, review_reason: 'parse_error', raw_output: raw };\n}\nconst session = $('5. Merge Session History').first().json;\nparsed.session_id = session.session_id;\nparsed.current_round = session.current_round;\nparsed.conversation_history = session.conversation_history;\nreturn [{ json: parsed }];"
+      },
+      "id": "7",
+      "name": "7. Parse AI Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "PASTE_YOUR_GOOGLE_SHEET_ID_HERE",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sessions",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "session_id"
+          ],
+          "value": {
+            "session_id": "={{ $json.session_id }}",
+            "current_round": "={{ $json.current_round }}",
+            "stage": "={{ $json.stage }}",
+            "conversation_history": "={{ $json.conversation_history }}",
+            "last_updated": "={{ $now.toISO() }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "8",
+      "name": "8. Save/Update Session (Google Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        140,
+        300
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.stage }}",
+                    "rightValue": "followup",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "followup"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.stage }}",
+                    "rightValue": "draft_ready",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "draft_ready"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.stage }}",
+                    "rightValue": "lead_sheet_ready",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "lead_sheet_ready"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.stage }}",
+                    "rightValue": "escalation",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "escalation"
+            }
+          ]
+        },
+        "fallbackOutput": "extra"
+      },
+      "id": "9",
+      "name": "9. Route by Stage",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        360,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "PASTE_YOUR_GOOGLE_SHEET_ID_HERE",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Draft_Awaiting_Storyteller_Approval",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "session_id": "={{ $json.session_id }}",
+            "timestamp": "={{ $now.toISO() }}",
+            "title": "={{ $json.personal_story_draft.title }}",
+            "orientation": "={{ $json.personal_story_draft.orientation }}",
+            "complication": "={{ $json.personal_story_draft.complication }}",
+            "response": "={{ $json.personal_story_draft.response }}",
+            "resolution": "={{ $json.personal_story_draft.resolution }}",
+            "reflection": "={{ $json.personal_story_draft.reflection }}",
+            "lead_sheet_summary": "={{ $json.journalist_lead_sheet ? $json.journalist_lead_sheet.summary : '' }}",
+            "identifiable_info_notes": "={{ $json.identifiable_info_notes }}",
+            "status": "awaiting_storyteller_approval"
+          }
+        },
+        "options": {}
+      },
+      "id": "10",
+      "name": "10. Save Draft for Storyteller Review (NOT Published Yet)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        600,
+        140
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "PASTE_YOUR_GOOGLE_SHEET_ID_HERE",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Human_Review_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "session_id": "={{ $json.session_id }}",
+            "timestamp": "={{ $now.toISO() }}",
+            "review_reason": "={{ $json.review_reason }}",
+            "stage": "={{ $json.stage }}",
+            "notes": "={{ $json.identifiable_info_notes }}",
+            "raw_context": "={{ $json.conversation_history }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "11",
+      "name": "11. Flag for Human/Editor Review",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        600,
+        460
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const s = $json;\nconst baseUrl = 'https://tally.so/r/';\nlet redirectFormId = '';\nlet message = '';\n\nif (s.stage === 'followup' && s.current_round === 1) {\n  redirectFormId = 'ROUND1_QUESTIONS_FORM_ID';\n  message = 'Thank you. Please answer a few optional follow-up questions.';\n} else if (s.stage === 'followup' && s.current_round === 2) {\n  redirectFormId = 'ROUND2_QUESTIONS_FORM_ID';\n  message = 'Almost done. A few final optional questions.';\n} else if (s.stage === 'draft_ready' || s.stage === 'lead_sheet_ready') {\n  redirectFormId = 'STORY_REVIEW_APPROVAL_FORM_ID';\n  message = s.closing_message || 'Your story draft is ready for your review.';\n} else if (s.stage === 'escalation') {\n  redirectFormId = 'SAFETY_INFO_PAGE_ID';\n  message = 'Thank you for sharing. A team member may follow up with support resources.';\n}\n\nreturn [{ json: {\n  session_id: s.session_id,\n  stage: s.stage,\n  message: message,\n  followup_questions: s.followup_questions || [],\n  redirect_url: baseUrl + redirectFormId + '?session_id=' + s.session_id\n} }];"
+      },
+      "id": "12",
+      "name": "12. Build Next-Step Redirect & Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        820,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "13",
+      "name": "13. Respond to Tally (Redirect + Message)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"message\": \"You must be 18 or older to use Sikika Story Studio. Thank you for your interest.\" } }}",
+        "options": {}
+      },
+      "id": "14",
+      "name": "14. Respond - Under 18 Stop",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        -960,
+        460
+      ]
+    }
+  ],
+  "connections": {
+    "1. Webhook - Receive Tally Submission": {
+      "main": [
+        [
+          {
+            "node": "2. Prepare Incoming Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Prepare Incoming Data": {
+      "main": [
+        [
+          {
+            "node": "3. IF - Age 18+ Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. IF - Age 18+ Confirmed": {
+      "main": [
+        [
+          {
+            "node": "4. Look Up Existing Session (Google Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "14. Respond - Under 18 Stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Look Up Existing Session (Google Sheets)": {
+      "main": [
+        [
+          {
+            "node": "5. Merge Session History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5. Merge Session History": {
+      "main": [
+        [
+          {
+            "node": "6. OpenAI - Analyze & Generate Questions or Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "6. OpenAI - Analyze & Generate Questions or Draft": {
+      "main": [
+        [
+          {
+            "node": "7. Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7. Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "8. Save/Update Session (Google Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "8. Save/Update Session (Google Sheets)": {
+      "main": [
+        [
+          {
+            "node": "9. Route by Stage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "9. Route by Stage": {
+      "main": [
+        [
+          {
+            "node": "12. Build Next-Step Redirect & Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "10. Save Draft for Storyteller Review (NOT Published Yet)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "10. Save Draft for Storyteller Review (NOT Published Yet)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "11. Flag for Human/Editor Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "10. Save Draft for Storyteller Review (NOT Published Yet)": {
+      "main": [
+        [
+          {
+            "node": "12. Build Next-Step Redirect & Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "11. Flag for Human/Editor Review": {
+      "main": [
+        [
+          {
+            "node": "12. Build Next-Step Redirect & Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "12. Build Next-Step Redirect & Message": {
+      "main": [
+        [
+          {
+            "node": "13. Respond to Tally (Redirect + Message)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "description": "Sikika Story Studio - handles all 3 story-related Tally forms (initial story, round 1 answers, round 2 answers) through ONE shared webhook. Tracks each storyteller by session_id in a 'Sessions' Google Sheet tab, calls OpenAI with the full conversation history each time, and never saves a story to a journalist-facing sheet until the storyteller has approved it in a separate review form."
+  }
+}
