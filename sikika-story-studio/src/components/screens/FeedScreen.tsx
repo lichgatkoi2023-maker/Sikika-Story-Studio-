@@ -2,22 +2,30 @@
 
 import { useEffect, useState } from "react";
 import { useSessionStore } from "@/lib/session/store";
-import type { FeedStory } from "@/lib/session/types";
+import { MIN_NEWSROOM_CODE_LENGTH, type FeedStory } from "@/lib/session/types";
+import { FEED_LOCKED_MESSAGE, LOCK_RULE_NOTE } from "@/lib/session/autoLock";
 
-const NEWSROOM_PIN =
-  process.env.NEXT_PUBLIC_NEWSROOM_PIN?.trim() || "SIKIKA2026";
-const UNLOCK_KEY = "sikika_newsroom_feed_unlocked";
+const CHANGE_CODE_NOTE =
+  "Everyone on the Sikika team will need the new code. Share it only through a safe channel, not in notes, chats shared with others, or during demos.";
 
-function NewsroomGate({ onUnlock }: { onUnlock: () => void }) {
+const CHANGE_CODE_SUCCESS =
+  "The newsroom code was changed. The old code no longer works.";
+
+function NewsroomGate() {
+  const unlockFeed = useSessionStore((s) => s.unlockFeed);
+  const autoLocked = useSessionStore((s) => s.feedAutoLocked);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
 
-  function handleSubmit(event: React.FormEvent) {
+  async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (code.trim() === NEWSROOM_PIN) {
-      window.sessionStorage.setItem(UNLOCK_KEY, "true");
+    setChecking(true);
+    const ok = await unlockFeed(code);
+    setChecking(false);
+    if (ok) {
       setError(null);
-      onUnlock();
+      setCode("");
     } else {
       setError("That access code is not correct.");
     }
@@ -36,9 +44,17 @@ function NewsroomGate({ onUnlock }: { onUnlock: () => void }) {
         Radio journalists, used during morning editorial meetings. Enter the
         newsroom access code to continue.
       </p>
+      {autoLocked ? (
+        <p
+          role="status"
+          className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm leading-relaxed text-amber-900"
+        >
+          {FEED_LOCKED_MESSAGE}
+        </p>
+      ) : null}
 
       <form
-        onSubmit={handleSubmit}
+        onSubmit={(event) => void handleSubmit(event)}
         className="mt-6 max-w-sm rounded-lg border border-stone-300 bg-white p-5"
       >
         <label
@@ -62,30 +78,243 @@ function NewsroomGate({ onUnlock }: { onUnlock: () => void }) {
         ) : null}
         <button
           type="submit"
-          className="mt-4 w-full rounded-md bg-[var(--sikika-teal-dark)] px-5 py-3 text-sm font-semibold text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sikika-teal)]"
+          disabled={checking || !code}
+          className="mt-4 w-full rounded-md bg-[var(--sikika-teal-dark)] px-5 py-3 text-sm font-semibold text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sikika-teal)] disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
         >
-          Unlock feed
+          {checking ? "Checking..." : "Unlock feed"}
         </button>
       </form>
+      <p className="mt-3 max-w-sm text-xs leading-relaxed text-stone-600">
+        {LOCK_RULE_NOTE}
+      </p>
     </section>
+  );
+}
+
+function ChangeCodePanel() {
+  const draft = useSessionStore((s) => s.newsroomCodeDraft);
+  const interrupted = useSessionStore((s) => s.newsroomCodeDraftInterrupted);
+  const setDraft = useSessionStore((s) => s.setNewsroomCodeDraft);
+  const clearDraft = useSessionStore((s) => s.clearNewsroomCodeDraft);
+  const changeNewsroomCode = useSessionStore((s) => s.changeNewsroomCode);
+
+  const [open, setOpen] = useState(draft !== null);
+  const [currentCode, setCurrentCode] = useState(draft?.currentCode ?? "");
+  const [newCode, setNewCode] = useState(draft?.newCode ?? "");
+  const [confirmCode, setConfirmCode] = useState(draft?.confirmCode ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  function remember(next: {
+    currentCode: string;
+    newCode: string;
+    confirmCode: string;
+  }) {
+    setDraft(next);
+  }
+
+  function close() {
+    clearDraft();
+    setOpen(false);
+    setError(null);
+    setSuccess(false);
+    setCurrentCode("");
+    setNewCode("");
+    setConfirmCode("");
+  }
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setSuccess(false);
+
+    if (newCode.length < MIN_NEWSROOM_CODE_LENGTH) {
+      setError(`Use at least ${MIN_NEWSROOM_CODE_LENGTH} characters.`);
+      return;
+    }
+    if (newCode !== confirmCode) {
+      setError("The two new codes do not match.");
+      return;
+    }
+    if (newCode === currentCode) {
+      setError("The new code must be different from the current one.");
+      return;
+    }
+
+    setBusy(true);
+    const result = await changeNewsroomCode({
+      currentCode,
+      newCode,
+      confirmCode,
+    });
+    setBusy(false);
+
+    if (!result.ok) {
+      setError(
+        result.retryAfterSeconds
+          ? `${result.error ?? "That code could not be changed."} Try again in ${result.retryAfterSeconds} seconds.`
+          : result.error ?? "That code could not be changed.",
+      );
+      return;
+    }
+
+    setCurrentCode("");
+    setNewCode("");
+    setConfirmCode("");
+    setSuccess(true);
+  }
+
+  if (!open) {
+    return (
+      <div className="mt-4">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="rounded-md border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sikika-teal)]"
+        >
+          Change newsroom code
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={(event) => void handleSubmit(event)}
+      className="mt-4 rounded-lg border border-stone-300 bg-white p-5"
+    >
+      <p className="text-sm font-semibold text-[var(--sikika-navy)]">
+        Change the newsroom access code
+      </p>
+
+      {interrupted ? (
+        <p
+          role="status"
+          className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm leading-relaxed text-amber-900"
+        >
+          The feed was locked while you were filling this in. What you typed
+          was kept in this tab only, and nothing was changed yet.
+        </p>
+      ) : null}
+
+      <p className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm leading-relaxed text-amber-900">
+        {CHANGE_CODE_NOTE}
+      </p>
+
+      <label
+        htmlFor="change-current-code"
+        className="mt-4 block text-sm font-medium text-stone-800"
+      >
+        Current code
+      </label>
+      <input
+        id="change-current-code"
+        type="password"
+        autoComplete="off"
+        value={currentCode}
+        onChange={(event) => {
+          setCurrentCode(event.target.value);
+          remember({
+            currentCode: event.target.value,
+            newCode,
+            confirmCode,
+          });
+        }}
+        className="mt-1 w-full rounded-md border border-stone-300 bg-white p-3 text-sm text-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sikika-teal)]"
+      />
+
+      <label
+        htmlFor="change-new-code"
+        className="mt-3 block text-sm font-medium text-stone-800"
+      >
+        New code ({MIN_NEWSROOM_CODE_LENGTH}+ characters)
+      </label>
+      <input
+        id="change-new-code"
+        type="password"
+        autoComplete="off"
+        minLength={MIN_NEWSROOM_CODE_LENGTH}
+        value={newCode}
+        onChange={(event) => {
+          setNewCode(event.target.value);
+          remember({
+            currentCode,
+            newCode: event.target.value,
+            confirmCode,
+          });
+        }}
+        className="mt-1 w-full rounded-md border border-stone-300 bg-white p-3 text-sm text-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sikika-teal)]"
+      />
+
+      <label
+        htmlFor="change-confirm-code"
+        className="mt-3 block text-sm font-medium text-stone-800"
+      >
+        Confirm new code
+      </label>
+      <input
+        id="change-confirm-code"
+        type="password"
+        autoComplete="off"
+        value={confirmCode}
+        onChange={(event) => {
+          setConfirmCode(event.target.value);
+          remember({
+            currentCode,
+            newCode,
+            confirmCode: event.target.value,
+          });
+        }}
+        className="mt-1 w-full rounded-md border border-stone-300 bg-white p-3 text-sm text-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sikika-teal)]"
+      />
+
+      {error ? (
+        <p className="mt-2 text-sm text-red-700" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {success ? (
+        <p
+          role="status"
+          className="mt-2 rounded-md border border-[var(--sikika-border-teal)] bg-[var(--sikika-mint)] p-3 text-sm leading-relaxed text-[var(--sikika-navy)]"
+        >
+          {CHANGE_CODE_SUCCESS}
+        </p>
+      ) : null}
+
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button
+          type="submit"
+          disabled={busy || !currentCode || !newCode || !confirmCode}
+          className="rounded-md bg-[var(--sikika-teal-dark)] px-5 py-3 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {busy ? "Changing..." : "Change code"}
+        </button>
+        <button
+          type="button"
+          onClick={close}
+          className="rounded-md border border-stone-300 bg-white px-5 py-3 text-sm font-medium text-stone-700 hover:bg-stone-100"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 
 export function FeedScreen() {
   const feed = useSessionStore((s) => s.feed);
   const loadFeed = useSessionStore((s) => s.loadFeed);
-  const [unlocked, setUnlocked] = useState(() =>
-    typeof window === "undefined"
-      ? false
-      : window.sessionStorage.getItem(UNLOCK_KEY) === "true",
-  );
+  const unlocked = useSessionStore((s) => s.feedUnlocked);
 
   useEffect(() => {
     if (unlocked) void loadFeed();
   }, [unlocked, loadFeed]);
 
   if (!unlocked) {
-    return <NewsroomGate onUnlock={() => setUnlocked(true)} />;
+    return <NewsroomGate />;
   }
 
   return (
@@ -102,6 +331,8 @@ export function FeedScreen() {
         in this demo. Nothing here was published automatically.
       </p>
 
+      <ChangeCodePanel />
+
       {feed.length === 0 ? (
         <p className="mt-6 rounded-lg border border-stone-200 bg-white p-6 text-sm leading-relaxed text-stone-700">
           No stories have been shared yet. When a storyteller chooses to share,
@@ -109,10 +340,7 @@ export function FeedScreen() {
         </p>
       ) : (
         <div className="mt-6 space-y-6">
-          <p className="rounded-lg border border-stone-300 bg-stone-50 p-3 text-xs leading-relaxed text-stone-600">
-            Demo only — these are fictional stories shared during this session.
-            This feed is not persisted and resets when the server restarts.
-          </p>
+          
           {feed.map((story) => (
             <FeedStoryCard key={story.id} story={story} />
           ))}

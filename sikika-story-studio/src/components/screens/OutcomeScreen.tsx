@@ -68,7 +68,7 @@ export function OutcomeScreen() {
       {state === "LEAD_SHARED" && leadSheet ? (
         <div className="mt-6">
           <p className="text-xs font-medium uppercase tracking-wide text-stone-500">
-            Demo only — journalist prototype view (read-only)
+            journalist prototype view (read-only)
           </p>
           <div className="mt-2 rounded-lg border-2 border-stone-900 bg-white p-5">
             <p className="text-sm font-bold text-stone-900">

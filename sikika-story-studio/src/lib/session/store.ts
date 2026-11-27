@@ -62,6 +62,8 @@ type SessionStore = StorySession & {
   view: "story" | "feed" | "private";
   feed: FeedStory[];
   feedLoaded: boolean;
+  feedUnlocked: boolean;
+  feedAutoLocked: boolean;
   hydrate: () => Promise<void>;
   acknowledgeConsent: () => Promise<void>;
   setStoryText: (text: string) => void;
@@ -86,7 +88,28 @@ type SessionStore = StorySession & {
   discardSession: () => Promise<void>;
   setView: (view: "story" | "feed" | "private") => void;
   loadFeed: () => Promise<void>;
+  unlockFeed: (code: string) => Promise<boolean>;
+  lockFeed: (options?: { auto?: boolean }) => void;
+  changeNewsroomCode: (input: {
+    currentCode: string;
+    newCode: string;
+    confirmCode: string;
+  }) => Promise<{
+    ok: boolean;
+    error: string | null;
+    retryAfterSeconds?: number;
+  }>;
+  newsroomCodeDraft: NewsroomCodeDraft | null;
+  newsroomCodeDraftInterrupted: boolean;
+  setNewsroomCodeDraft: (draft: NewsroomCodeDraft) => void;
+  clearNewsroomCodeDraft: () => void;
   reset: () => Promise<void>;
+};
+
+export type NewsroomCodeDraft = {
+  currentCode: string;
+  newCode: string;
+  confirmCode: string;
 };
 
 async function postAction(
@@ -121,7 +144,7 @@ async function postAction(
   }
 }
 
-export const useSessionStore = create<SessionStore>((set) => {
+export const useSessionStore = create<SessionStore>((set, get) => {
   async function run(
     action: string,
     payload?: Record<string, unknown>,
@@ -143,6 +166,10 @@ export const useSessionStore = create<SessionStore>((set) => {
     view: "story",
     feed: [],
     feedLoaded: false,
+    feedUnlocked: false,
+    feedAutoLocked: false,
+    newsroomCodeDraft: null,
+    newsroomCodeDraftInterrupted: false,
 
     hydrate: async () => {
       try {
@@ -220,6 +247,15 @@ export const useSessionStore = create<SessionStore>((set) => {
     loadFeed: async () => {
       try {
         const response = await fetch("/api/feed", { cache: "no-store" });
+        if (response.status === 401) {
+          set({
+            feed: [],
+            feedLoaded: false,
+            feedUnlocked: false,
+            feedAutoLocked: true,
+          });
+          return;
+        }
         if (!response.ok) {
           set({
             feedLoaded: true,
@@ -238,6 +274,83 @@ export const useSessionStore = create<SessionStore>((set) => {
         });
       }
     },
+
+    unlockFeed: async (code) => {
+      try {
+        const response = await fetch("/api/feed/unlock", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code }),
+        });
+        if (!response.ok) return false;
+        set({ feedUnlocked: true, feedAutoLocked: false });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
+    lockFeed: (options) => {
+      const wasUnlocked = get().feedUnlocked;
+      const draft = get().newsroomCodeDraft;
+      set({
+        feed: [],
+        feedLoaded: false,
+        feedUnlocked: false,
+        feedAutoLocked: Boolean(options?.auto && wasUnlocked),
+        newsroomCodeDraftInterrupted: Boolean(draft),
+      });
+      void fetch("/api/feed/lock", { method: "POST", keepalive: true }).catch(
+        () => undefined,
+      );
+    },
+
+    changeNewsroomCode: async (input) => {
+      try {
+        const response = await fetch("/api/feed/change-code", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        });
+        const data = (await response.json().catch(() => null)) as
+          | { error?: string; retryAfterSeconds?: number; locked?: boolean }
+          | null;
+
+        if (response.status === 401 && data?.locked) {
+          set({
+            feed: [],
+            feedLoaded: false,
+            feedUnlocked: false,
+            feedAutoLocked: true,
+          });
+        }
+
+        if (!response.ok) {
+          return {
+            ok: false,
+            error: data?.error ?? "That code could not be changed.",
+            retryAfterSeconds: data?.retryAfterSeconds,
+          };
+        }
+
+        set({
+          newsroomCodeDraft: null,
+          newsroomCodeDraftInterrupted: false,
+        });
+        return { ok: true, error: null };
+      } catch {
+        return {
+          ok: false,
+          error:
+            "We could not reach the server, so the code was not changed.",
+        };
+      }
+    },
+
+    setNewsroomCodeDraft: (draft) => set({ newsroomCodeDraft: draft }),
+
+    clearNewsroomCodeDraft: () =>
+      set({ newsroomCodeDraft: null, newsroomCodeDraftInterrupted: false }),
 
     reset: async () => {
       set({ busy: true });

@@ -43,32 +43,36 @@ const ITEMS = [
 export function InfoPanel() {
   return (
     <aside
-      className="hidden shrink-0 rounded-xl border p-6 lg:block lg:w-72"
+      className="animate-fade-up delay-3 hidden shrink-0 overflow-hidden rounded-xl border p-5 lg:block lg:w-64"
       style={{
         backgroundColor: "var(--sikika-mint)",
         borderColor: "#cfe6db",
+        boxShadow: "var(--sikika-shadow-sm)",
       }}
     >
       <h2
-        className="text-lg font-bold"
+        className="text-sm font-bold uppercase tracking-[0.14em]"
         style={{ color: "var(--sikika-navy)" }}
       >
         Your story stays yours
       </h2>
 
-      <ul className="mt-5 space-y-4">
+      <ul className="mt-4 space-y-3">
         {ITEMS.map((item) => (
-          <li key={item.label} className="flex items-center gap-3">
+          <li
+            key={item.label}
+            className="group flex items-center gap-3 transition-transform duration-300 hover:translate-x-0.5"
+          >
             <span
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-transform duration-300 group-hover:scale-110"
               style={{ backgroundColor: "var(--sikika-teal-light)" }}
             >
-              <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" aria-hidden="true">
+              <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
                 {item.icon}
               </svg>
             </span>
             <span
-              className="text-sm font-medium"
+              className="text-xs font-medium leading-snug"
               style={{ color: "var(--sikika-navy)" }}
             >
               {item.label}
@@ -76,10 +80,6 @@ export function InfoPanel() {
           </li>
         ))}
       </ul>
-
-      <div className="mt-5 border-t pt-4" style={{ borderColor: "#cfe6db" }}>
-        
-      </div>
     </aside>
   );
 }

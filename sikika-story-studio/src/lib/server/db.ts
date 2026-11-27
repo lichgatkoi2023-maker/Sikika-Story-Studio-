@@ -81,6 +81,18 @@ class SikikaDb {
     ]).toString("utf8");
   }
 
+  // --- meta ---------------------------------------------------------------
+
+  /** Plaintext key/value metadata (salts, hashes, timestamps). Never user
+   *  story content — that always goes through encrypt(). */
+  getMeta(key: string): string | null {
+    return this.meta.get(key);
+  }
+
+  setMeta(key: string, value: string): void {
+    this.meta.set(key, value);
+  }
+
   // --- sessions -----------------------------------------------------------
 
   upsertSession(id: string, payload: string): void {

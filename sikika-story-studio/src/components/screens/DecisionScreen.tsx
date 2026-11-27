@@ -3,13 +3,13 @@
 import { useState } from "react";
 import { useSessionStore } from "@/lib/session/store";
 import {
+  MAX_USERNAME_LENGTH,
   MIN_PASSWORD_LENGTH,
   addStory,
   createVault,
   hasVault,
-  isVaultUnlockedThisSession,
-  markVaultUnlocked,
-  verifyPassword,
+  isVaultUnlocked,
+  unlockVault,
 } from "@/lib/session/privateStories";
 
 type KeepPrivateMode = "idle" | "create-password" | "enter-password";
@@ -20,6 +20,7 @@ function KeepPrivateFlow() {
   const aiDraftTitle = useSessionStore((s) => s.aiDraftTitle);
 
   const [mode, setMode] = useState<KeepPrivateMode>("idle");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -32,46 +33,48 @@ function KeepPrivateFlow() {
 
   function handleKeepPrivateClick() {
     setError(null);
-    if (!hasVault()) {
-      setMode("create-password");
-      return;
-    }
-    if (isVaultUnlockedThisSession()) {
+    if (isVaultUnlocked()) {
       saveAndAdvance();
       return;
     }
-    setMode("enter-password");
+    setMode(hasVault() ? "enter-password" : "create-password");
   }
 
   async function handleCreatePassword(event: React.FormEvent) {
     event.preventDefault();
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`);
-      return;
-    }
+    setError(null);
     if (password !== confirmPassword) {
       setError("The two passwords do not match.");
       return;
     }
     setBusy(true);
-    await createVault(password);
-    markVaultUnlocked();
+    const result = await createVault(username, password);
     setBusy(false);
+    if (!result.ok) {
+      if (result.reason === "username_taken") {
+        setMode("enter-password");
+        setConfirmPassword("");
+      }
+      setError(result.message);
+      return;
+    }
     saveAndAdvance();
   }
 
   async function handleEnterPassword(event: React.FormEvent) {
     event.preventDefault();
+    setError(null);
     setBusy(true);
-    const ok = await verifyPassword(password);
+    const result = await unlockVault(username, password);
     setBusy(false);
-    if (!ok) {
+    if (!result.ok) {
       setError(
-        "Password not recognized. If you forgot your password, we're unable to recover this story — you may need to start a new one.",
+        result.retryAfterSeconds
+          ? `${result.message} Try again in ${result.retryAfterSeconds} seconds.`
+          : result.message,
       );
       return;
     }
-    markVaultUnlocked();
     saveAndAdvance();
   }
 
@@ -85,15 +88,31 @@ function KeepPrivateFlow() {
           Create a password to lock your private story.
         </p>
         <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm leading-relaxed text-amber-900">
-          Create a password to lock your private story. If you forget this
-          password, we cannot recover your story — there is no reset option.
-          If someone else learns this password, they can access your saved
-          stories. Keep it safe and private.
+          Choose a username and a password to lock your private story. You will
+          need both to open it again, so keep them safe. If you forget the
+          password, we cannot recover your story — there is no reset option. If
+          someone else learns both, they can access your saved stories.
         </p>
 
         <label
-          htmlFor="new-private-password"
+          htmlFor="new-private-username"
           className="mt-4 block text-sm font-medium text-stone-800"
+        >
+          Your username (1–{MAX_USERNAME_LENGTH} characters)
+        </label>
+        <input
+          id="new-private-username"
+          type="text"
+          autoComplete="username"
+          maxLength={MAX_USERNAME_LENGTH}
+          value={username}
+          onChange={(event) => setUsername(event.target.value)}
+          className="mt-1 w-full rounded-md border border-stone-300 bg-white p-3 text-sm text-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sikika-teal)]"
+        />
+
+        <label
+          htmlFor="new-private-password"
+          className="mt-3 block text-sm font-medium text-stone-800"
         >
           New password ({MIN_PASSWORD_LENGTH}+ characters)
         </label>
@@ -131,7 +150,7 @@ function KeepPrivateFlow() {
         <div className="mt-4 flex flex-wrap gap-3">
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || !username || !password || !confirmPassword}
             className="rounded-md bg-[var(--sikika-teal-dark)] px-5 py-3 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {busy ? "Saving..." : "Set password and save privately"}
@@ -155,8 +174,24 @@ function KeepPrivateFlow() {
         className="mt-4 rounded-lg border border-stone-300 bg-white p-5"
       >
         <label
-          htmlFor="unlock-private-password"
+          htmlFor="unlock-private-username"
           className="block text-sm font-semibold text-[var(--sikika-navy)]"
+        >
+          Your username
+        </label>
+        <input
+          id="unlock-private-username"
+          type="text"
+          autoComplete="username"
+          maxLength={MAX_USERNAME_LENGTH}
+          value={username}
+          onChange={(event) => setUsername(event.target.value)}
+          className="mt-2 w-full rounded-md border border-stone-300 bg-white p-3 text-sm text-stone-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sikika-teal)]"
+        />
+
+        <label
+          htmlFor="unlock-private-password"
+          className="mt-3 block text-sm font-semibold text-[var(--sikika-navy)]"
         >
           Enter your private stories password to save this story
         </label>
@@ -176,7 +211,7 @@ function KeepPrivateFlow() {
         <div className="mt-4 flex flex-wrap gap-3">
           <button
             type="submit"
-            disabled={busy || !password}
+            disabled={busy || !username || !password}
             className="rounded-md bg-[var(--sikika-teal-dark)] px-5 py-3 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {busy ? "Checking..." : "Unlock and save"}

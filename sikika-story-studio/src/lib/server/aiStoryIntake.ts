@@ -301,18 +301,60 @@ export function draftHasContent(draft: DraftSections | null): boolean {
   return Object.values(draft).some((section) => section.trim().length > 0);
 }
 
+/** Returns the first complete JSON object in `text`, ignoring any prose the
+ *  model wrote before or after it. Brace matching skips braces inside string
+ *  literals and honours backslash escapes. */
+function extractJsonObject(text: string): string | null {
+  const start = text.indexOf("{");
+  if (start === -1) return null;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i += 1) {
+    const char = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === "{") depth += 1;
+    else if (char === "}") {
+      depth -= 1;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
 function parseModelJson(raw: string): Record<string, unknown> {
   let text = raw.trim();
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenced) text = fenced[1].trim();
-  try {
-    return JSON.parse(text) as Record<string, unknown>;
-  } catch {
-    throw new AiIntakeError(
-      "The AI response could not be understood. Nothing was saved. You can try again.",
-      502,
-    );
+
+  // The model sometimes wraps the object in a sentence or appends trailing
+  // text, so try the whole string first and then the first balanced object.
+  const candidates = [text, extractJsonObject(text)].filter(
+    (candidate): candidate is string =>
+      typeof candidate === "string" && candidate.length > 0,
+  );
+
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      // Try the next candidate before giving up.
+    }
   }
+
+  throw new AiIntakeError(
+    "The AI response could not be understood. Nothing was saved. You can try again.",
+    502,
+  );
 }
 
 export async function requestStoryIntake(

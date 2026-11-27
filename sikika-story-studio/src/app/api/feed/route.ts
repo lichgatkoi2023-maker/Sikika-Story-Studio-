@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { addFeedStory, listFeedStories } from "@/lib/server/feedStore";
+import { hasFeedUnlock } from "@/lib/server/feedUnlock";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  if (!(await hasFeedUnlock(true))) {
+    return NextResponse.json({ locked: true }, { status: 401 });
+  }
   const stories = await listFeedStories();
   return NextResponse.json({ stories }, { status: 200 });
 }

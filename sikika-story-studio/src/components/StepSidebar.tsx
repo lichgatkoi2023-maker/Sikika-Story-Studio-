@@ -29,87 +29,118 @@ function stepForState(state: SessionState): number {
 
 export function StepSidebar({ state }: { state: SessionState }) {
   const activeStep = stepForState(state);
+  const progress = (activeStep - 1) / (STEPS.length - 1);
 
   return (
     <nav
       aria-label="Story progress"
-      className="hidden shrink-0 lg:flex lg:w-56 lg:flex-col lg:justify-between"
+      className="hidden shrink-0 lg:flex lg:w-52 lg:flex-col"
     >
-      <ol className="space-y-0">
-        {STEPS.map((step, index) => {
-          const isComplete = step.n < activeStep;
-          const isActive = step.n === activeStep;
-          const isLast = index === STEPS.length - 1;
+      <div
+        className="rounded-xl border border-stone-200/80 bg-white p-4"
+        style={{ boxShadow: "var(--sikika-shadow-sm)" }}
+      >
+        <div className="flex items-baseline justify-between">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-stone-500">
+            Progress
+          </p>
+          <p className="text-xs font-semibold text-[var(--sikika-teal)]">
+            {activeStep}/{STEPS.length}
+          </p>
+        </div>
 
-          return (
-            <li key={step.n} className="relative flex gap-3 pb-8 last:pb-0">
-              {!isLast ? (
+        <div className="mt-2 h-1 overflow-hidden rounded-full bg-stone-200">
+          <div
+            className="h-full origin-left rounded-full"
+            style={{
+              background:
+                "linear-gradient(90deg, var(--sikika-teal), var(--sikika-border-teal))",
+              transform: `scaleX(${Math.max(progress, 0.04)})`,
+              transition: "transform 0.6s var(--sikika-ease)",
+            }}
+          />
+        </div>
+
+        <ol className="mt-4 space-y-0">
+          {STEPS.map((step, index) => {
+            const isComplete = step.n < activeStep;
+            const isActive = step.n === activeStep;
+            const isLast = index === STEPS.length - 1;
+
+            return (
+              <li key={step.n} className="relative flex gap-3 pb-5 last:pb-0">
+                {!isLast ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-[11px] top-6 h-full w-px transition-colors duration-500"
+                    style={{
+                      backgroundColor: isComplete
+                        ? "var(--sikika-border-teal)"
+                        : "#e2e5e9",
+                    }}
+                  />
+                ) : null}
+
                 <span
                   aria-hidden="true"
-                  className="absolute left-[15px] top-8 h-full w-px"
+                  className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold transition-all duration-500"
+                  style={
+                    isComplete || isActive
+                      ? {
+                          backgroundColor: "var(--sikika-teal)",
+                          color: "#ffffff",
+                          boxShadow: isActive
+                            ? "0 0 0 4px var(--sikika-teal-light)"
+                            : "none",
+                        }
+                      : {
+                          backgroundColor: "#eef0f2",
+                          color: "#9aa1a9",
+                        }
+                  }
+                >
+                  {isComplete ? (
+                    <svg
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      className="h-3 w-3"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M4 10.5l3.5 3.5L16 5.5"
+                        stroke="#ffffff"
+                        strokeWidth={2.4}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  ) : (
+                    step.n
+                  )}
+                </span>
+
+                <span
+                  className="pt-0.5 text-sm transition-colors duration-500"
                   style={{
-                    backgroundColor: isComplete
-                      ? "var(--sikika-teal)"
-                      : "#d9dde1",
+                    color: isActive
+                      ? "var(--sikika-navy)"
+                      : isComplete
+                        ? "#4b5563"
+                        : "#9aa1a9",
+                    fontWeight: isActive ? 600 : 500,
                   }}
-                />
-              ) : null}
-
-              <span
-                aria-hidden="true"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
-                style={
-                  isComplete || isActive
-                    ? {
-                        backgroundColor: "var(--sikika-teal)",
-                        color: "#ffffff",
-                      }
-                    : {
-                        backgroundColor: "#e9ebee",
-                        color: "#8b929a",
-                      }
-                }
-              >
-                {isComplete ? (
-                  <svg
-                    viewBox="0 0 20 20"
-                    fill="none"
-                    className="h-4 w-4"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M4 10.5l3.5 3.5L16 5.5"
-                      stroke="#ffffff"
-                      strokeWidth={2}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                ) : (
-                  step.n
-                )}
-              </span>
-
-              <span
-                className="pt-1 text-sm font-semibold"
-                style={{
-                  color: isActive
-                    ? "var(--sikika-navy)"
-                    : isComplete
-                      ? "#374151"
-                      : "#9aa1a9",
-                }}
-              >
-                {step.label}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-
-      <div className="mt-8 border-t border-stone-200 pt-4">
-        <p className="text-xs text-stone-500">You decide what to share.</p>
+                >
+                  {step.label}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
       </div>
+
+      <p className="mt-3 px-1 text-xs leading-relaxed text-stone-500">
+        You decide what to share.
+      </p>
     </nav>
   );
 }

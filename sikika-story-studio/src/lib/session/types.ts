@@ -1,5 +1,7 @@
 export const CONSENT_NOTICE_VERSION = "demo-consent-v0.1";
 
+export const MIN_NEWSROOM_CODE_LENGTH = 10;
+
 export const SCAFFOLD_SECTIONS = [
   "orientation",
   "complication",
