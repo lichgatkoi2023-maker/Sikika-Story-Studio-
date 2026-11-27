@@ -1,36 +1,69 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sikika Story Studio
 
-## Getting Started
+A private, trauma-informed space where adults can develop their own story in
+their own words. The app helps a storyteller structure a narrative, notice
+details that could identify them, and decide what to keep, save privately, or
+share as an unverified lead.
 
-First, run the development server:
+Built for SIKIKA Community Radio, Kakuma.
+
+## Quick start
+
+Requires Node 22.5 or newer.
 
 ```bash
+npm install
+cp .env.example .env.local   # then fill in the four required values
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open <http://localhost:3000>.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Documentation
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Full manual in [`docs/`](docs/README.md):
 
-## Learn More
+| Document | Covers |
+| --- | --- |
+| [Installation](docs/installation.md) | Prerequisites, install, first run, production build |
+| [Configuration](docs/configuration.md) | Every environment variable and what it does |
+| [Usage](docs/usage.md) | The storyteller journey, the vault, the newsroom feed |
+| [Deployment](docs/deployment.md) | Host requirements, deploying, checking, rolling back |
+| [Architecture](docs/architecture.md) | States, routes, storage, where to change what |
+| [Security and guardrails](docs/security-and-guardrails.md) | Safety rules, what is enforced, what is open |
+| [Troubleshooting](docs/troubleshooting.md) | Known errors and what they mean |
 
-To learn more about Next.js, take a look at the following resources:
+## Commands
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` | Production build |
+| `npm start` | Serve the production build |
+| `npm run lint` | ESLint |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## What it does
 
-## Deploy on Vercel
+- A consent and safety notice before anything is collected.
+- Free-text story intake in the storyteller's own words.
+- Identifier warnings for phone numbers, addresses, case numbers, camp zones,
+  named facilities and possible names. Nothing is changed without consent.
+- At most two rounds and five follow-up questions, then a hard stop.
+- A structured draft the storyteller edits before anything else happens.
+- Two outcomes: keep it private in a password-locked browser vault, or share a
+  sanitised lead sheet marked "Unverified Story Lead — Requires Independent
+  Reporting".
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## What it is not
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Not a publisher, not a journalist, not a therapist, not a lawyer, not an
+emergency service. It does not guarantee anonymity, and it does not verify
+anything. See
+[security-and-guardrails.md](docs/security-and-guardrails.md) before any live
+community deployment.
+
+## Status
+
+Prototype. The storyteller flow, private vault and newsroom feed work end to
+end. The journalist portal, accounts, multilingual support and production-grade
+de-identification are not built.
